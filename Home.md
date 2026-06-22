@@ -105,3 +105,67 @@
 }`
 и кладём его в папку _**openHAB-userdata\MegaD\sensors**_
 Для каждого датчика создаём один файл. Со временем файлы можно будет удалять и датчик подгрузится с сервера
+
+
+# **Текстовые файлы**
+
+Сначала создаем файл `megad.things`.
+Внутри файла создаем  блок Bridge с ip адресом Меги `hostname` и указываем пароль `password`.
+Внутри блока Bridge прописываем порты с указанием номера порта `port` и временем опроса `refresh`:
+```
+Bridge megad:device:m6 "MegaD6" [hostname="192.168.1.6", password="sec", ping=true, setup=false] {
+
+    // M6-1-SD порты (входы)
+    Thing port m6_p0   "M6 P0 Гостиная - КЛАВИША Верхний свет"     [port="0", refresh=0]
+    Thing port m6_p10  "M6 P10 Гостиная - НАГРУЗКА Верхний свет"   [port="10", refresh=0]
+
+    // I2C датчики
+    Thing port m6_p30 "M6 P30 Гостиная - Датчик I2C в стене"       [port="30", refresh=60]
+
+    // 1-Wire датчики температуры
+    Thing port m6_p34 "M6 P34 Детская - Датчик 1W на радиаторе"    [port="34", refresh=60]
+
+    // RS485 счётчик электроэнергии DDS238
+    Thing rs485 id1_main "M6-P32-P33 Счётчик Главный"              [type="dds238", refresh=3, address="01"]
+}
+```
+Далее создаем файл `megad.items` в котором прописываем все требуемые  items и в каналах указываем things из  `megad.things`:
+```
+// Нагрузка (OUT), в тэге "smooth=1" указываем время в сек для плавного включения-выключения для каналов PWM если нужно
+Dimmer  roomLight_Cell1Dim      "Гостиная верхний"  ["smooth=1"]  {channel="megad:port:m6:m6-1-sd_p13:dimmer" } 
+
+// Клавиша (IN), нажатие, ужержание
+Switch  roomBut_Cell1Dim         "Кнопка Гостиная верхний свет"   <lamp>      {channel="megad:port:m6:m6_p0:in" }
+                                                                                             
+// Датчик i2c bmx280, каналы для других типов датчиков можно посмотреть в channel выбранного порта в веб интерфейсе
+Number  roomSens_InWallTemp_R   "Гостиная температура [%.1f°]"    <tempin>    {channel="megad:port:m6:m6_p30:bmx280_temperature" }
+Number  roomSens_InWallHum_R    "Гостиная влажность [%.0f%%]"     <hum>       {channel="megad:port:m6:m6_p30:bmx280_humidity" }
+Number  roomSens_InWallPress_R  "Гостиная давление [%.1f ]"       <pressure>  {channel="megad:port:m6:m6_p30:bmx280_pressure" } 
+
+// 1-Wire датчики температуры
+Number  kidSens_RadTemp_R       "Радиатор [%.1f°]"                <radiator>  {channel="megad:port:m6:m6_p34:temp" }
+
+// Счетчик rs485 Напряжение, другие параметры можно посмотреть в channel выбранного порта в веб интерфейсе
+Number  sysSens_PowMeterVoltage "Счётчик Напряжение [%.0f V]"     <energy>    {channel="megad:rs485:m6:id1_main:cmn#voltage"}
+```
+Пример правил для нажатия и удержания:
+```
+rule "Вкл-Выкл 'Гостиная верхний свет' если нажали roomBut_Cell1Dim"
+when
+    Item roomBut_Cell1Dim changed to ON
+then
+    if (roomLight_Cell1Dim.state > 0) { 
+        roomLight_Cell1Dim.sendCommand(OFF)
+    } else {
+        roomLight_Cell1Dim.sendCommand(100)
+    }
+end
+
+rule "Выключить всё если удержана roomBut_Cell1Dim"
+when
+	Channel "megad:port:m6:m6_p0:longpress" triggered LONGPRESS
+then
+    roomLight_Cell1Dim.sendCommand(OFF)
+    // остальные нагрузки
+end
+```
