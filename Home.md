@@ -108,16 +108,84 @@
 
 
 # **Текстовые файлы**
-
 Сначала создаем файл `megad.things`.
 Внутри файла создаем  блок Bridge с ip адресом Меги `hostname` и указываем пароль `password`.
+
+### Bridge (устройство MegaD)
+
+```
+Bridge megad:device:<id> "<label>" [
+    hostname="<ip>",
+    password="<password>",
+    ping=true,
+    setup=false,
+    port=<openhab_port>
+] {
+    ...
+}
+```
+
+Параметры:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `hostname` | String | IP адрес MegaD |
+| `password` | String | Пароль доступа к устройству (часть URL, например `sec` в `http://192.168.1.14/sec/`) |
+| `ping` | Boolean | Пинговать устройство раз в секунду для контроля доступности. По умолчанию `true` |
+| `setup` | Boolean | Автоматически прописать SRV и Script в MegaD при инициализации. По умолчанию `true` |
+| `port` | Integer | Порт OpenHAB на который MegaD будет отправлять события (HTTP порт OpenHAB) |
+
+> **Важно про `setup=true` в Docker**: биндинг определяет свой IP автоматически по сетевым интерфейсам. В Docker контейнере присутствует множество bridge-интерфейсов. Биндинг выбирает адрес из той же подсети что и MegaD — убедитесь что OpenHAB контейнер имеет интерфейс в той же подсети что и MegaD устройство. При `setup=false` нужно вручную прописать SRV в веб-интерфейсе MegaD.
+
+> **Важно про `port`**: при использовании Docker с `network_mode: host` или проброске портов укажите реальный HTTP порт OpenHAB (обычно `8080` или `8081` для HTTPS). MegaD будет отправлять HTTP запросы на `http://<openhab_ip>:<port>/megad`.
+
 Внутри блока Bridge прописываем порты с указанием номера порта `port` и временем опроса `refresh`:
+
+```
+Bridge megad:device:<device_id> "<label>" [ ... ] {
+    Thing port <port_id> "<label>" [ port=<N>, refresh=<seconds> ] {
+        Channels:
+            Type <channel_type> : <channel_id> "<label>" [ invert=false ]
+    }
+}
+```
+
+Параметры порта:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `port` | Integer | Номер порта на устройстве (0-45 для MegaD-2561) |
+| `refresh` | Integer | Период опроса состояния в секундах. По умолчанию 30 |
+
+Типы каналов:
+
+| Тип | Описание | Item тип |
+|-----|----------|----------|
+| `out` | Цифровой выход (реле, лампа) | Switch |
+| `in` | Цифровой вход (кнопка, датчик) | Contact / Switch |
+| `dimmer` | ШИМ выход | Dimmer |
+| `adc` | Аналоговый вход | Number |
+| `dsen` | Датчик температуры DS18B20 | Number:Temperature |
+| `i2c` | I2C датчик | Number |
+
+Параметры канала:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `invert` | Boolean | Инвертировать состояние (ON↔OFF). По умолчанию `false` |
+
 ```
 Bridge megad:device:m6 "MegaD6" [hostname="192.168.1.6", password="sec", ping=true, setup=false] {
 
     // M6-1-SD порты (входы)
-    Thing port m6_p0   "M6 P0 Гостиная - КЛАВИША Верхний свет"     [port="0", refresh=0]
-    Thing port m6_p10  "M6 P10 Гостиная - НАГРУЗКА Верхний свет"   [port="10", refresh=0]
+    Thing port m6_p0   "M6 P0 Гостиная - КЛАВИША Верхний свет"     [port="0", refresh=0] {
+        Channels:
+            Type in : in "Input" [ invert=false ]
+    }
+    Thing port m6_p10  "M6 P10 Гостиная - НАГРУЗКА Верхний свет"   [port="10", refresh=0] {
+        Channels:
+            Type out : out "Output" [ invert=false ]
+    }
 
     // I2C датчики
     Thing port m6_p30 "M6 P30 Гостиная - Датчик I2C в стене"       [port="30", refresh=60]
@@ -128,8 +196,11 @@ Bridge megad:device:m6 "MegaD6" [hostname="192.168.1.6", password="sec", ping=tr
     // RS485 счётчик электроэнергии DDS238
     Thing rs485 id1_main "M6-P32-P33 Счётчик Главный"              [type="dds238", refresh=3, address="01"]
 }
+
 ```
+
 Далее создаем файл `megad.items` в котором прописываем все требуемые  items и в каналах указываем things из  `megad.things`:
+
 ```
 // Нагрузка (OUT), в тэге "smooth=1" указываем время в сек для плавного включения-выключения для каналов PWM если нужно
 Dimmer  roomLight_Cell1Dim      "Гостиная верхний"  ["smooth=1"]  {channel="megad:port:m6:m6-1-sd_p13:dimmer" } 
@@ -170,3 +241,23 @@ then
 end
 ```
 Найти список возможных каналов можно по ссылке, https://github.com/Pshatsillo/openhab2MegadBinding/blob/V5/src/main/resources/OH-INF/thing/channels-description.xml или через web
+
+
+## Получение событий от кнопок в реальном времени
+
+MegaD отправляет события нажатий кнопок через HTTP запрос на сервер OpenHAB. Для этого в веб-интерфейсе MegaD (`http://<ip>/<password>/?cf=1`) нужно указать:
+
+- **SRV**: `<openhab_ip>:<port>` — например `192.168.1.2:8080`
+- **SRV Type**: `HTTP`
+- **Script**: `megad`
+
+## Настройка в Docker
+
+При запуске OpenHAB в Docker контейнер имеет несколько сетевых интерфейсов (bridge сети Docker). MegaD должен обращаться к OpenHAB по IP адресу хоста, а не по IP docker bridge.
+
+> Обратите внимание на слеш перед `megad`. Без слеша в Docker MegaD формирует некорректный URL и получает ошибку от сервера, из-за чего реле не переключается.
+
+Убедитесь что:
+1. В SRV прописан IP хоста (`192.168.1.2`), а не IP docker bridge (`172.x.x.x`)
+2. Порт OpenHAB проброшен из контейнера на хост
+3. Script указан как `/megad` (со слешем)
