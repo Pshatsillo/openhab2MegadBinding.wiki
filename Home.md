@@ -8,10 +8,14 @@
 1. Маркет внутри сервера Openhab
 
 ![1.jpg](img/1.jpg)
+
 2. Прямое копирование файла в папку addons из репозитория [Github](https://github.com/Pshatsillo/openhab2MegadBinding/releases/latest)
 В случае, если используется openhabian, папку можно найти в SMB 
 
 ![2.JPG](img/2.JPG)
+
+3.Использование файла со списком для альтернативной установки https://raw.githubusercontent.com/Pshatsillo/openhab2MegadBinding/refs/heads/jsons/addons.json
+прописываем по адресу http://<URL>:8080/settings/services/org.openhab.jsonaddonservice ссылку выше и в маркете появятся новые биндинги для устновки
 
 # **Приступаем к настройке**
 
