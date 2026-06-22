@@ -169,3 +169,4 @@ then
     // остальные нагрузки
 end
 ```
+Найти список возможных каналов можно по ссылке, https://github.com/Pshatsillo/openhab2MegadBinding/blob/V5/src/main/resources/OH-INF/thing/channels-description.xml или через web
