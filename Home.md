@@ -14,8 +14,8 @@
 
 ![2.JPG](img/2.JPG)
 
-3.Использование файла со списком для альтернативной установки https://raw.githubusercontent.com/Pshatsillo/openhab2MegadBinding/refs/heads/jsons/addons.json
-прописываем по адресу http://<URL>:8080/settings/services/org.openhab.jsonaddonservice ссылку выше и в маркете появятся новые биндинги для устновки
+3.Использование файла со списком для альтернативной установки ```https://raw.githubusercontent.com/Pshatsillo/openhab2MegadBinding/refs/heads/jsons/addons.json```
+прописываем по адресу ```http://<URL>:8080/settings/services/org.openhab.jsonaddonservice``` ссылку выше и в маркете появятся новые биндинги для устновки
 
 # **Приступаем к настройке**
 
